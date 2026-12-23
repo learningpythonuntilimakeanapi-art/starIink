@@ -1,0 +1,206 @@
+-- Starlink Suite community panel. Standalone client script.
+local INVITE = "https://discord.gg/BCN2Fk44zU"
+local input = game:GetService("UserInputService")
+local tweens = game:GetService("TweenService")
+local runService = game:GetService("RunService")
+local stats = game:GetService("Stats")
+local player = game:GetService("Players").LocalPlayer
+if not player then return end
+local gui = player:WaitForChild("PlayerGui", 10)
+if not gui then return end
+local old = gui:FindFirstChild("StarlinkCommunity")
+if old then old:Destroy() end
+local rgb, dim, xy = Color3.fromRGB, UDim2.fromOffset, UDim2.new
+local theme = {Background=rgb(18,18,21), Secondary=rgb(132,216,171), Font=Enum.Font.Code}
+local white, dark = rgb(238,238,242), rgb(8,8,10)
+local function make(class,parent,props)
+    local obj = Instance.new(class)
+    for k,v in pairs(props) do obj[k]=v end
+    obj.Parent=parent
+    return obj
+end
+local root=make("ScreenGui",gui,{Name="StarlinkCommunity",ResetOnSpawn=false,DisplayOrder=80,
+    ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
+local function tween(o,props,time)
+    tweens:Create(o,TweenInfo.new(time or .13,Enum.EasingStyle.Quad),props):Play()
+end
+local paints={}
+local function bind(fn)
+    table.insert(paints,fn)
+    fn()
+end
+local function refresh()
+    for _,fn in ipairs(paints) do fn() end
+end
+local function frame(p,size,pos,color)
+    return make("Frame",p,{Size=size,Position=pos or dim(0,0),BorderSizePixel=0,
+        BackgroundColor3=color or dark,BackgroundTransparency=color and 0 or 1})
+end
+local function label(p,str,size,pos,button)
+    local o=make(button and "TextButton" or "TextLabel",p,{Text=str,Size=size,Position=pos or dim(0,0),
+        TextColor3=white,TextSize=15,BackgroundTransparency=1,BorderSizePixel=0,
+        TextTruncate=Enum.TextTruncate.AtEnd,TextStrokeTransparency=.55})
+    bind(function() o.Font=theme.Font end)
+    if button then
+        o.AutoButtonColor=false
+        local scale=make("UIScale",o,{Scale=1})
+        o.MouseEnter:Connect(function() tween(scale,{Scale=1.012}) tween(o,{TextColor3=Color3.new(1,1,1)}) end)
+        o.MouseLeave:Connect(function() tween(scale,{Scale=1}) refresh() end)
+        o.Activated:Connect(function()
+            local ring=frame(o,xy(1,0,1,0),xy(.5,0,.5,0))
+            ring.AnchorPoint=Vector2.new(.5,.5)
+            local stroke=make("UIStroke",ring,{Color=theme.Secondary})
+            tween(ring,{Size=xy(1.2,0,1.2,0)},.23)
+            tween(stroke,{Transparency=1},.23)
+            game:GetService("Debris"):AddItem(ring,.25)
+        end)
+    end
+    return o
+end
+local function bevel(o)
+    o.BackgroundTransparency=0
+    o.BackgroundColor3=rgb(65,65,70)
+    make("UIStroke",o,{ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Color=dark})
+    make("UIGradient",o,{Rotation=90,Color=ColorSequence.new(Color3.new(1,1,1),rgb(163,163,170))})
+end
+local function stack(p,gap)
+    make("UIListLayout",p,{Padding=UDim.new(0,gap),SortOrder=Enum.SortOrder.LayoutOrder})
+    p.AutomaticSize=Enum.AutomaticSize.Y
+end
+local window=frame(root,dim(566,244),xy(.5,0,.5,0),dark)
+window.AnchorPoint=Vector2.new(.5,.5)
+local scale=make("UIScale",window,{Scale=1})
+local function fit()
+    local s=root.AbsoluteSize
+    scale.Scale=math.clamp(math.min((s.X-12)/566,(s.Y-12)/244),0.1,1)
+    window.Position=xy(.5,0,.5,0)
+end
+root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+fit()
+local title=label(window,"  Starlink Suite | Calamity",dim(566,30))
+title.TextXAlignment=Enum.TextXAlignment.Left
+title.TextSize=18
+title.Active=true
+local line=frame(window,dim(566,1),dim(0,30),dark)
+bind(function() window.BackgroundColor3=theme.Background line.BackgroundColor3=theme.Secondary end)
+local drag, move
+local function track(obj,fn)
+    obj.Active=true
+    obj.InputBegan:Connect(function(i)
+        if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+            drag=i
+            move=fn(i.Position)
+            move(i.Position)
+        end
+    end)
+end
+track(title,function(start)
+    local origin=window.AbsolutePosition+window.AbsoluteSize/2
+    return function(pt)
+        local center=origin+Vector2.new(pt.X-start.X,pt.Y-start.Y)
+        local margin=window.AbsoluteSize/2
+        local limit=root.AbsoluteSize-margin
+        window.Position=dim(math.clamp(center.X,margin.X,limit.X),math.clamp(center.Y,margin.Y,limit.Y))
+    end
+end)
+local connections={
+    input.InputChanged:Connect(function(i)
+        if drag and (i==drag or (drag.UserInputType==Enum.UserInputType.MouseButton1 and i.UserInputType==Enum.UserInputType.MouseMovement)) then move(i.Position) end
+    end),
+    input.InputEnded:Connect(function(i) if i==drag then drag=nil move=nil end end),
+    input.InputBegan:Connect(function(i,handled)
+        if not handled and not input:GetFocusedTextBox() and i.KeyCode==Enum.KeyCode.RightShift then window.Visible=not window.Visible end
+    end)
+}
+root.Destroying:Connect(function() for _,c in ipairs(connections) do c:Disconnect() end end)
+local function section(column,name)
+    local panel=frame(window,dim(262,175),dim(16+(column-1)*272,52),dark)
+    make("UIStroke",panel,{Color=dark})
+    local stripe=frame(panel,dim(262,1),nil,dark)
+    local caption=label(panel," "..name.." ",dim(0,18),dim(12,-9))
+    caption.AutomaticSize=Enum.AutomaticSize.X
+    caption.TextTruncate=Enum.TextTruncate.None
+    caption.BackgroundTransparency=0
+    bind(function()
+        panel.BackgroundColor3=theme.Background:Lerp(white,.065)
+        caption.BackgroundColor3=panel.BackgroundColor3
+        stripe.BackgroundColor3=theme.Secondary
+    end)
+    local body=frame(panel,dim(242,0),dim(10,16))
+    stack(body,6)
+    make("UIPadding",body,{PaddingBottom=UDim.new(0,10)})
+    return body
+end
+local function note(p,str)
+    local o=label(p,str,dim(242,19))
+    o.TextXAlignment=Enum.TextXAlignment.Left
+    o.TextWrapped=true
+    o.TextTruncate=Enum.TextTruncate.None
+    o.AutomaticSize=Enum.AutomaticSize.Y
+    return o
+end
+local function button(p,name,callback)
+    local b=label(p,name,dim(242,23),nil,true)
+    bevel(b)
+    bind(function()
+        b.BackgroundColor3=rgb(55,55,60):Lerp(theme.Button or theme.Secondary,.17)
+        b.TextColor3=white
+    end)
+    b.Activated:Connect(function() callback(b) end)
+    return b
+end
+local community = section(1, "Community")
+note(community, "Owner: yinq7")
+note(community, "Join Discord for support and paid access.")
+local link = note(community, INVITE)
+link.TextSize = 13
+link.TextColor3 = theme.Secondary
+local copyCount = 0
+button(community, "Copy Discord invite", function(b)
+    -- Potassium clipboard support. Leave the full address visible if unavailable.
+    local copy = setclipboard or toclipboard
+    local ok, result = pcall(function() return copy(INVITE) end)
+    b.Text = ok and result ~= false and "Copied" or "Clipboard unavailable"
+    copyCount += 1
+    local id = copyCount
+    task.delay(1.5, function()
+        if b.Parent and id == copyCount then b.Text = "Copy Discord invite" end
+    end)
+end)
+
+local performance = section(2, "Performance")
+local fps = note(performance, "FPS           --")
+local latency = note(performance, "Ping          --")
+local frameTime = note(performance, "Frame time    --")
+local uptime = note(performance, "Session       00:00:00")
+button(performance, "Unload", function() root:Destroy() end)
+local hint = label(window, "Right Shift  /  Show or hide  ", dim(250,30),dim(316,0))
+hint.TextXAlignment = Enum.TextXAlignment.Right
+hint.TextSize = 13
+hint.TextColor3 = theme.Secondary
+
+local function pingMs()
+    local ok, value = pcall(function()
+        return stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+    end)
+    if ok and type(value) == "number" and value >= 0 then
+        return string.format("%.0f ms", value)
+    end
+    return "--"
+end
+
+local frames, elapsed, total = 0, 0, 0
+table.insert(connections, runService.RenderStepped:Connect(function(dt)
+    frames += 1
+    elapsed += dt
+    total += dt
+    if elapsed < 1 then return end
+    if window.Visible then
+        fps.Text = string.format("FPS           %.0f", frames / elapsed)
+        latency.Text = "Ping          " .. pingMs()
+        frameTime.Text = string.format("Frame time    %.1f ms", elapsed * 1000 / frames)
+        uptime.Text = string.format("Session       %02d:%02d:%02d", math.floor(total / 3600),
+            math.floor(total / 60) % 60, math.floor(total) % 60)
+    end
+    frames, elapsed = 0, 0
+end))
